@@ -1,0 +1,388 @@
+class BotController
+  PROPERTY_TYPES = %w[apartment penthouse duplex villa studio commercial].freeze
+  DISTRICTS = [
+    "Fontvieille", "Condamine", "Monte-Carlo", "Larvotto",
+    "Carré d'or", "Moneghetti", "Jardin Exotique", "Port",
+    "La Rousse", "Saint Roman"
+  ].freeze
+
+  CONVERSATION_STEPS = %i[
+    name phone transaction_type property_types districts
+    rooms_min rooms_max price_min price_max area_min done
+  ].freeze
+
+  def initialize
+    @conversations = {}
+  end
+
+  def handle_update(update)
+    message = update.message || update.callback_query&.message
+    return unless message
+
+    chat_id = message.chat.id
+    text = update.message&.text || ""
+    callback_data = update.callback_query&.data
+
+    if callback_data
+      handle_callback(chat_id, callback_data, update.callback_query.id)
+    elsif text.start_with?("/")
+      handle_command(chat_id, text)
+    else
+      handle_text_input(chat_id, text)
+    end
+  end
+
+  private
+
+  def handle_command(chat_id, text)
+    command = text.split.first.downcase
+
+    case command
+    when "/start", "/help"
+      send_help(chat_id)
+    when "/add"
+      start_add_flow(chat_id)
+    when "/buyers"
+      list_buyers(chat_id)
+    when "/remove"
+      start_remove_flow(chat_id)
+    else
+      send_message(chat_id, "Commande inconnue. Tapez /help pour l'aide.")
+    end
+  end
+
+  def send_help(chat_id)
+    text = <<~MSG
+      🏠 *Monibot - Assistant Immobilier Monaco*
+
+      Commandes disponibles:
+      /add - Ajouter un nouveau client
+      /buyers - Voir vos clients actifs
+      /remove - Supprimer un client
+
+      Je vous notifierai automatiquement quand un bien correspond aux critères de vos clients.
+    MSG
+    send_message(chat_id, text, parse_mode: "Markdown")
+  end
+
+  def start_add_flow(chat_id)
+    agent = find_or_create_agent(chat_id)
+    @conversations[chat_id] = {
+      step: :name,
+      agent_id: agent.id,
+      data: {}
+    }
+    send_message(chat_id, "Quel est le nom du client ?")
+  end
+
+  def handle_text_input(chat_id, text)
+    conv = @conversations[chat_id]
+    return send_message(chat_id, "Tapez /add pour ajouter un client.") unless conv
+
+    case conv[:step]
+    when :name
+      conv[:data][:name] = text
+      conv[:step] = :phone
+      send_message(chat_id, "Numéro de téléphone ?")
+
+    when :phone
+      conv[:data][:phone] = text
+      conv[:step] = :transaction_type
+      send_transaction_type_keyboard(chat_id)
+
+    when :price_min
+      conv[:data][:price_min] = parse_price(text)
+      conv[:step] = :price_max
+      send_message(chat_id, "Budget maximum en € ? (ou 'peu importe')")
+
+    when :price_max
+      conv[:data][:price_max] = parse_price(text) unless text.downcase.include?("importe")
+      conv[:step] = :area_min
+      send_message(chat_id, "Surface minimum en m² ? (ou 'peu importe')")
+
+    when :area_min
+      conv[:data][:area_min_sqm] = text.to_i if text.match?(/\d/)
+      conv[:step] = :parking
+      send_parking_keyboard(chat_id)
+    end
+  end
+
+  def handle_callback(chat_id, data, callback_id)
+    answer_callback(callback_id)
+    conv = @conversations[chat_id]
+    return unless conv
+
+    case conv[:step]
+    when :transaction_type
+      conv[:data][:transaction_type] = data.to_sym
+      conv[:step] = :property_types
+      conv[:data][:property_types] = []
+      send_property_types_keyboard(chat_id, conv[:data][:property_types])
+
+    when :property_types
+      if data == "done"
+        conv[:step] = :districts
+        conv[:data][:districts] = []
+        send_districts_keyboard(chat_id, conv[:data][:districts])
+      else
+        toggle_selection(conv[:data][:property_types], data)
+        send_property_types_keyboard(chat_id, conv[:data][:property_types])
+      end
+
+    when :districts
+      if data == "done"
+        conv[:step] = :rooms_min
+        send_rooms_keyboard(chat_id, :min)
+      else
+        toggle_selection(conv[:data][:districts], data)
+        send_districts_keyboard(chat_id, conv[:data][:districts])
+      end
+
+    when :rooms_min
+      conv[:data][:rooms_min] = data.to_i if data != "any"
+      conv[:step] = :rooms_max
+      send_rooms_keyboard(chat_id, :max)
+
+    when :rooms_max
+      conv[:data][:rooms_max] = data.to_i if data != "any"
+      conv[:step] = :price_min
+      send_message(chat_id, "Budget minimum en € ? (ou 'peu importe')")
+
+    when :parking
+      conv[:data][:parking_required] = (data == "yes") if data != "any"
+      conv[:step] = :furnished
+      send_furnished_keyboard(chat_id)
+
+    when :furnished
+      conv[:data][:furnished_required] = (data == "yes") if data != "any"
+      save_buyer(chat_id, conv)
+    end
+  end
+
+  def save_buyer(chat_id, conv)
+    data = conv[:data]
+    agent = Agent.find(conv[:agent_id])
+
+    buyer = agent.buyers.create!(
+      name: data[:name],
+      phone: data[:phone],
+      transaction_type: data[:transaction_type],
+      rooms_min: data[:rooms_min],
+      rooms_max: data[:rooms_max],
+      price_min: data[:price_min],
+      price_max: data[:price_max],
+      area_min_sqm: data[:area_min_sqm],
+      parking_required: data[:parking_required],
+      furnished_required: data[:furnished_required]
+    )
+
+    data[:property_types]&.each do |pt|
+      buyer.buyer_property_types.create!(property_type: pt)
+    end
+
+    data[:districts]&.each do |d|
+      buyer.buyer_districts.create!(district: d)
+    end
+
+    @conversations.delete(chat_id)
+    send_buyer_confirmation(chat_id, buyer)
+  end
+
+  def send_buyer_confirmation(chat_id, buyer)
+    types = buyer.property_types.any? ? buyer.property_types.join(", ") : "Tous types"
+    districts = buyer.districts.any? ? buyer.districts.join(", ") : "Tous quartiers"
+
+    text = <<~MSG
+      ✓ Client ajouté !
+
+      *#{buyer.name}* · #{buyer.phone}
+      #{buyer.sale? ? "Vente" : "Location"} · #{types}
+      #{districts}
+      #{format_rooms(buyer)} · #{format_price(buyer)} · #{format_area(buyer)}
+      #{format_requirements(buyer)}
+    MSG
+
+    send_message(chat_id, text, parse_mode: "Markdown")
+  end
+
+  def list_buyers(chat_id)
+    agent = Agent.find_by(telegram_id: chat_id.to_s)
+    unless agent
+      send_message(chat_id, "Aucun client enregistré. Utilisez /add pour commencer.")
+      return
+    end
+
+    buyers = agent.buyers.active.includes(:buyer_property_types, :buyer_districts)
+    if buyers.empty?
+      send_message(chat_id, "Aucun client actif.")
+      return
+    end
+
+    text = "Vos clients (#{buyers.count} actifs) :\n\n"
+    buyers.each.with_index(1) do |buyer, i|
+      districts = buyer.districts.any? ? buyer.districts.join(", ") : "Tous quartiers"
+      text += "#{i}. *#{buyer.name}*\n"
+      text += "   #{buyer.sale? ? "Vente" : "Location"} · #{districts}\n"
+      text += "   #{format_rooms(buyer)} · #{format_price(buyer)}\n\n"
+    end
+
+    send_message(chat_id, text, parse_mode: "Markdown")
+  end
+
+  def start_remove_flow(chat_id)
+    agent = Agent.find_by(telegram_id: chat_id.to_s)
+    buyers = agent&.buyers&.active || []
+
+    if buyers.empty?
+      send_message(chat_id, "Aucun client à supprimer.")
+      return
+    end
+
+    @conversations[chat_id] = { step: :select_remove, buyers: buyers.pluck(:id, :name) }
+
+    keyboard = buyers.map { |b| [{ text: b.name, callback_data: "remove_#{b.id}" }] }
+    keyboard << [{ text: "Annuler", callback_data: "cancel" }]
+
+    send_message(chat_id, "Quel client supprimer ?", reply_markup: inline_keyboard(keyboard))
+  end
+
+  # Keyboard helpers
+  def send_transaction_type_keyboard(chat_id)
+    keyboard = [
+      [{ text: "Vente", callback_data: "sale" }, { text: "Location", callback_data: "rental" }]
+    ]
+    send_message(chat_id, "Vente ou location ?", reply_markup: inline_keyboard(keyboard))
+  end
+
+  def send_property_types_keyboard(chat_id, selected)
+    keyboard = PROPERTY_TYPES.map do |pt|
+      mark = selected.include?(pt) ? "✓ " : ""
+      [{ text: "#{mark}#{pt.capitalize}", callback_data: pt }]
+    end
+    keyboard << [{ text: "Terminé ➔", callback_data: "done" }]
+    send_message(chat_id, "Types de biens ? (sélectionnez puis Terminé)", reply_markup: inline_keyboard(keyboard))
+  end
+
+  def send_districts_keyboard(chat_id, selected)
+    keyboard = DISTRICTS.map do |d|
+      mark = selected.include?(d) ? "✓ " : ""
+      [{ text: "#{mark}#{d}", callback_data: d }]
+    end
+    keyboard << [{ text: "Terminé ➔", callback_data: "done" }]
+    send_message(chat_id, "Quartiers ? (sélectionnez puis Terminé)", reply_markup: inline_keyboard(keyboard))
+  end
+
+  def send_rooms_keyboard(chat_id, type)
+    label = type == :min ? "minimum" : "maximum"
+    keyboard = [
+      [
+        { text: "Studio", callback_data: "0" },
+        { text: "1", callback_data: "1" },
+        { text: "2", callback_data: "2" },
+        { text: "3", callback_data: "3" }
+      ],
+      [
+        { text: "4", callback_data: "4" },
+        { text: "5", callback_data: "5" },
+        { text: "5+", callback_data: "6" },
+        { text: "Peu importe", callback_data: "any" }
+      ]
+    ]
+    send_message(chat_id, "Nombre de pièces #{label} ?", reply_markup: inline_keyboard(keyboard))
+  end
+
+  def send_parking_keyboard(chat_id)
+    keyboard = [
+      [
+        { text: "Oui", callback_data: "yes" },
+        { text: "Non", callback_data: "no" },
+        { text: "Peu importe", callback_data: "any" }
+      ]
+    ]
+    send_message(chat_id, "Parking requis ?", reply_markup: inline_keyboard(keyboard))
+  end
+
+  def send_furnished_keyboard(chat_id)
+    keyboard = [
+      [
+        { text: "Oui", callback_data: "yes" },
+        { text: "Non", callback_data: "no" },
+        { text: "Peu importe", callback_data: "any" }
+      ]
+    ]
+    send_message(chat_id, "Meublé ?", reply_markup: inline_keyboard(keyboard))
+  end
+
+  # Formatting helpers
+  def format_rooms(buyer)
+    min = buyer.rooms_min
+    max = buyer.rooms_max
+    return "Toutes pièces" if min.nil? && max.nil?
+    return "#{min}+ pièces" if max.nil?
+    return "#{max} pièces max" if min.nil?
+    "#{min}-#{max} pièces"
+  end
+
+  def format_price(buyer)
+    min = buyer.price_min
+    max = buyer.price_max
+    return "Tout budget" if min.nil? && max.nil?
+
+    format_amount = ->(n) { n >= 1_000_000 ? "#{n / 1_000_000.0}M €" : "#{n / 1000}K €" }
+
+    return "#{format_amount.call(min)}+" if max.nil?
+    return "max #{format_amount.call(max)}" if min.nil?
+    "#{format_amount.call(min)}-#{format_amount.call(max)}"
+  end
+
+  def format_area(buyer)
+    buyer.area_min_sqm ? "#{buyer.area_min_sqm}+ m²" : "Toute surface"
+  end
+
+  def format_requirements(buyer)
+    reqs = []
+    reqs << "Parking requis" if buyer.parking_required
+    reqs << "Meublé requis" if buyer.furnished_required
+    reqs.any? ? reqs.join(" · ") : ""
+  end
+
+  def toggle_selection(array, item)
+    array.include?(item) ? array.delete(item) : array.push(item)
+  end
+
+  def parse_price(text)
+    return nil if text.downcase.include?("importe")
+
+    # Handle formats like "1.5M", "1,500,000", "1500000"
+    text = text.gsub(/[^\d.,]/, "")
+    if text.include?("M") || text.include?("m")
+      (text.to_f * 1_000_000).to_i
+    else
+      text.gsub(/[,.]/, "").to_i
+    end
+  end
+
+  def find_or_create_agent(chat_id)
+    Agent.find_or_create_by!(telegram_id: chat_id.to_s) do |agent|
+      agent.name = "Agent #{chat_id}"
+    end
+  end
+
+  # Telegram API helpers
+  def send_message(chat_id, text, parse_mode: nil, reply_markup: nil)
+    Telegram.bot.send_message(
+      chat_id:,
+      text:,
+      parse_mode:,
+      reply_markup:
+    )
+  end
+
+  def answer_callback(callback_id)
+    Telegram.bot.answer_callback_query(callback_query_id: callback_id)
+  end
+
+  def inline_keyboard(buttons)
+    Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: buttons)
+  end
+end
