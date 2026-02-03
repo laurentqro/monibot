@@ -14,9 +14,12 @@ proxy:
   ssl: true
   host: moni.bot
 
-# Local registry on the server itself (no auth required).
+# Local registry on the server itself.
 registry:
   server: 91.99.151.167:5000
+  username: anonymous
+  password:
+    - KAMAL_REGISTRY_PASSWORD
 
 # Inject ENV variables into containers (secrets come from .kamal/secrets).
 env:
