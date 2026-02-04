@@ -17,10 +17,10 @@ production:
   sync_listings:
     class: SyncListingsJob
     queue: default
-    schedule: every 15 minutes
+    schedule: every hour
 
 development:
   sync_listings:
     class: SyncListingsJob
     queue: default
-    schedule: every 15 minutes
+    schedule: every hour

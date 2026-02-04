@@ -1,6 +1,6 @@
 class CimScraper
   BASE_URL = "https://www.chambre-immobiliere-monaco.mc"
-  RATE_LIMIT_SECONDS = 1.0
+  RATE_LIMIT_SECONDS = 2.0
 
   class Error < StandardError; end
 
