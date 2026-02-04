@@ -141,7 +141,7 @@ class BotController
       conv[:step] = :property_types
       conv[:data][:property_types] = []
       msg = send_property_types_keyboard(chat_id, conv[:data][:property_types])
-      conv[:message_id] = msg&.dig("result", "message_id")
+      conv[:message_id] = msg&.message_id
       set_conversation(chat_id, conv)
 
     when :property_types
@@ -149,7 +149,7 @@ class BotController
         conv[:step] = :districts
         conv[:data][:districts] = []
         msg = send_districts_keyboard(chat_id, conv[:data][:districts])
-        conv[:message_id] = msg&.dig("result", "message_id")
+        conv[:message_id] = msg&.message_id
         set_conversation(chat_id, conv)
       else
         toggle_selection(conv[:data][:property_types], data)
