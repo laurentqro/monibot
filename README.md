@@ -121,14 +121,14 @@ The application runs Solid Queue in-process with Puma for simpler deployment.
 
 | Command | Description |
 |---------|-------------|
-| `/start`, `/help` | Show help message |
-| `/add` | Start buyer creation wizard (11-step form) |
-| `/buyers` | List active buyers |
-| `/remove` | Remove a buyer |
+| `/start`, `/demarrer`, `/aide` | Show help message |
+| `/ajouter` | Start alert creation wizard |
+| `/alertes` | List active alerts |
+| `/supprimer` | Remove an alert |
 
-### Adding a Buyer
+### Adding an Alert
 
-The `/add` command walks through:
+The `/ajouter` command walks through:
 
 1. Buyer name
 2. Contact phone

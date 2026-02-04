@@ -46,7 +46,7 @@ bin/rails telegram:delete_webhook
 
 - **MatchingService** (`app/services/matching_service.rb`): Matches buyers to listings. Uses 10% soft margins for price/area (flags near-misses without rejecting). Returns `Match` objects with `flags` array for warnings.
 
-- **BotController** (`app/telegram/bot_controller.rb`): Handles Telegram commands. Stores conversation state in memory hash `@conversations`. Commands: `/add`, `/buyers`, `/remove`.
+- **BotController** (`app/telegram/bot_controller.rb`): Handles Telegram commands. Stores conversation state in Rails.cache. Commands: `/ajouter`, `/alertes`, `/supprimer`.
 
 ### Models
 

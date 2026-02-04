@@ -56,16 +56,16 @@ class BotController
     command = text.split.first.downcase
 
     case command
-    when "/start", "/help"
+    when "/start", "/demarrer", "/aide"
       send_help(chat_id)
-    when "/add"
+    when "/ajouter"
       start_add_flow(chat_id)
-    when "/buyers"
+    when "/alertes"
       list_buyers(chat_id)
-    when "/remove"
+    when "/supprimer"
       start_remove_flow(chat_id)
     else
-      send_message(chat_id, "Commande inconnue. Tapez /help pour l'aide.")
+      send_message(chat_id, "Commande inconnue. Tapez /aide pour l'aide.")
     end
   end
 
@@ -74,11 +74,11 @@ class BotController
       🏠 *Monibot - Assistant Immobilier Monaco*
 
       Commandes disponibles:
-      /add - Ajouter un nouveau client
-      /buyers - Voir vos clients actifs
-      /remove - Supprimer un client
+      /ajouter - Ajouter une nouvelle alerte
+      /alertes - Voir vos alertes actives
+      /supprimer - Supprimer une alerte
 
-      Je vous notifierai automatiquement quand un bien correspond aux critères de vos clients.
+      Je vous notifierai automatiquement quand un bien correspond à vos critères.
     MSG
     send_message(chat_id, text, parse_mode: "Markdown")
   end
@@ -95,7 +95,7 @@ class BotController
 
   def handle_text_input(chat_id, text)
     conv = get_conversation(chat_id)
-    return send_message(chat_id, "Tapez /add pour ajouter un client.") unless conv
+    return send_message(chat_id, "Tapez /ajouter pour créer une alerte.") unless conv
 
     case conv[:step]
     when :name
@@ -241,17 +241,17 @@ class BotController
   def list_buyers(chat_id)
     agent = Agent.find_by(telegram_id: chat_id.to_s)
     unless agent
-      send_message(chat_id, "Aucun client enregistré. Utilisez /add pour commencer.")
+      send_message(chat_id, "Aucune alerte enregistrée. Utilisez /ajouter pour commencer.")
       return
     end
 
     buyers = agent.buyers.active.includes(:buyer_property_types, :buyer_districts)
     if buyers.empty?
-      send_message(chat_id, "Aucun client actif.")
+      send_message(chat_id, "Aucune alerte active.")
       return
     end
 
-    text = "Vos clients (#{buyers.count} actifs) :\n\n"
+    text = "Vos alertes (#{buyers.count} actives) :\n\n"
     buyers.each.with_index(1) do |buyer, i|
       districts = buyer.districts.any? ? buyer.districts.join(", ") : "Tous quartiers"
       text += "#{i}. *#{buyer.name}*\n"
@@ -267,7 +267,7 @@ class BotController
     buyers = agent&.buyers&.active || []
 
     if buyers.empty?
-      send_message(chat_id, "Aucun client à supprimer.")
+      send_message(chat_id, "Aucune alerte à supprimer.")
       return
     end
 
@@ -276,7 +276,7 @@ class BotController
     keyboard = buyers.map { |b| [{ text: b.name, callback_data: "remove_#{b.id}" }] }
     keyboard << [{ text: "Annuler", callback_data: "cancel" }]
 
-    send_message(chat_id, "Quel client supprimer ?", reply_markup: inline_keyboard(keyboard))
+    send_message(chat_id, "Quelle alerte supprimer ?", reply_markup: inline_keyboard(keyboard))
   end
 
   # Keyboard helpers
