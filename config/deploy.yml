@@ -2,7 +2,7 @@
 service: monibot
 
 # Name of the container image.
-image: monibot
+image: laurentqro/monibot
 
 # Deploy to these servers.
 servers:
@@ -14,10 +14,9 @@ proxy:
   ssl: true
   host: moni.bot
 
-# Local registry on the server itself.
+# Docker Hub registry.
 registry:
-  server: 91.99.151.167:5000
-  username: anonymous
+  username: laurentqro
   password:
     - KAMAL_REGISTRY_PASSWORD
 
@@ -25,7 +24,6 @@ registry:
 env:
   secret:
     - RAILS_MASTER_KEY
-    - TELEGRAM_BOT_TOKEN
   clear:
     # Run the Solid Queue Supervisor inside the web server's Puma process.
     SOLID_QUEUE_IN_PUMA: true
@@ -48,11 +46,3 @@ asset_path: /rails/public/assets
 builder:
   arch: amd64
 
-# Run a local Docker registry on the server as an accessory.
-accessories:
-  registry:
-    image: registry:2
-    host: 91.99.151.167
-    port: "5000:5000"
-    directories:
-      - data:/var/lib/registry
