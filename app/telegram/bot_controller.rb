@@ -11,12 +11,27 @@ class BotController
     rooms_min rooms_max price_min price_max area_min done
   ].freeze
 
-  # Class-level storage for conversation state (persists across requests)
-  @@conversations = {}
+  CONVERSATION_TTL = 1.hour
 
-  def initialize
-    @conversations = @@conversations
+  private
+
+  def conversations
+    Rails.cache
   end
+
+  def get_conversation(chat_id)
+    conversations.read("conversation:#{chat_id}")
+  end
+
+  def set_conversation(chat_id, data)
+    conversations.write("conversation:#{chat_id}", data, expires_in: CONVERSATION_TTL)
+  end
+
+  def delete_conversation(chat_id)
+    conversations.delete("conversation:#{chat_id}")
+  end
+
+  public
 
   def handle_update(update)
     message = update.message || update.callback_query&.message
@@ -70,49 +85,54 @@ class BotController
 
   def start_add_flow(chat_id)
     agent = find_or_create_agent(chat_id)
-    @conversations[chat_id] = {
+    set_conversation(chat_id, {
       step: :name,
       agent_id: agent.id,
       data: {}
-    }
+    })
     send_message(chat_id, "Quel est le nom du client ?")
   end
 
   def handle_text_input(chat_id, text)
-    conv = @conversations[chat_id]
+    conv = get_conversation(chat_id)
     return send_message(chat_id, "Tapez /add pour ajouter un client.") unless conv
 
     case conv[:step]
     when :name
       conv[:data][:name] = text
       conv[:step] = :phone
+      set_conversation(chat_id, conv)
       send_message(chat_id, "Numéro de téléphone ?")
 
     when :phone
       conv[:data][:phone] = text
       conv[:step] = :transaction_type
+      set_conversation(chat_id, conv)
       send_transaction_type_keyboard(chat_id)
 
     when :price_min
       conv[:data][:price_min] = parse_price(text)
       conv[:step] = :price_max
+      set_conversation(chat_id, conv)
       send_message(chat_id, "Budget maximum en € ? (ou 'peu importe')")
 
     when :price_max
       conv[:data][:price_max] = parse_price(text) unless text.downcase.include?("importe")
       conv[:step] = :area_min
+      set_conversation(chat_id, conv)
       send_message(chat_id, "Surface minimum en m² ? (ou 'peu importe')")
 
     when :area_min
       conv[:data][:area_min_sqm] = text.to_i if text.match?(/\d/)
       conv[:step] = :parking
+      set_conversation(chat_id, conv)
       send_parking_keyboard(chat_id)
     end
   end
 
   def handle_callback(chat_id, data, callback_id)
     answer_callback(callback_id)
-    conv = @conversations[chat_id]
+    conv = get_conversation(chat_id)
     return unless conv
 
     case conv[:step]
@@ -120,40 +140,52 @@ class BotController
       conv[:data][:transaction_type] = data.to_sym
       conv[:step] = :property_types
       conv[:data][:property_types] = []
+      set_conversation(chat_id, conv)
       send_property_types_keyboard(chat_id, conv[:data][:property_types])
 
     when :property_types
       if data == "done"
         conv[:step] = :districts
         conv[:data][:districts] = []
-        send_districts_keyboard(chat_id, conv[:data][:districts])
       else
         toggle_selection(conv[:data][:property_types], data)
+      end
+      set_conversation(chat_id, conv)
+      if data == "done"
+        send_districts_keyboard(chat_id, conv[:data][:districts])
+      else
         send_property_types_keyboard(chat_id, conv[:data][:property_types])
       end
 
     when :districts
       if data == "done"
         conv[:step] = :rooms_min
-        send_rooms_keyboard(chat_id, :min)
       else
         toggle_selection(conv[:data][:districts], data)
+      end
+      set_conversation(chat_id, conv)
+      if data == "done"
+        send_rooms_keyboard(chat_id, :min)
+      else
         send_districts_keyboard(chat_id, conv[:data][:districts])
       end
 
     when :rooms_min
       conv[:data][:rooms_min] = data.to_i if data != "any"
       conv[:step] = :rooms_max
+      set_conversation(chat_id, conv)
       send_rooms_keyboard(chat_id, :max)
 
     when :rooms_max
       conv[:data][:rooms_max] = data.to_i if data != "any"
       conv[:step] = :price_min
+      set_conversation(chat_id, conv)
       send_message(chat_id, "Budget minimum en € ? (ou 'peu importe')")
 
     when :parking
       conv[:data][:parking_required] = (data == "yes") if data != "any"
       conv[:step] = :furnished
+      set_conversation(chat_id, conv)
       send_furnished_keyboard(chat_id)
 
     when :furnished
@@ -187,7 +219,7 @@ class BotController
       buyer.buyer_districts.create!(district: d)
     end
 
-    @conversations.delete(chat_id)
+    delete_conversation(chat_id)
     send_buyer_confirmation(chat_id, buyer)
   end
 
@@ -241,7 +273,7 @@ class BotController
       return
     end
 
-    @conversations[chat_id] = { step: :select_remove, buyers: buyers.pluck(:id, :name) }
+    set_conversation(chat_id, { step: :select_remove, buyers: buyers.pluck(:id, :name) })
 
     keyboard = buyers.map { |b| [{ text: b.name, callback_data: "remove_#{b.id}" }] }
     keyboard << [{ text: "Annuler", callback_data: "cancel" }]
