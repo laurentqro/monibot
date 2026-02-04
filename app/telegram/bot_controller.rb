@@ -1,5 +1,5 @@
 class BotController
-  PROPERTY_TYPES = %w[apartment penthouse duplex villa studio commercial].freeze
+  PROPERTY_TYPES = %w[apartment penthouse duplex villa commercial].freeze
   DISTRICTS = [
     "Fontvieille", "Condamine", "Monte-Carlo", "Larvotto",
     "Carré d'or", "Moneghetti", "Jardin Exotique", "Port",
@@ -229,7 +229,7 @@ class BotController
       ✓ Client ajouté !
 
       *#{buyer.name}* · #{buyer.phone}
-      #{buyer.sale? ? "Vente" : "Location"} · #{types}
+      #{buyer.sale? ? "Achat" : "Location"} · #{types}
       #{districts}
       #{format_rooms(buyer)} · #{format_price(buyer)} · #{format_area(buyer)}
       #{format_requirements(buyer)}
@@ -255,7 +255,7 @@ class BotController
     buyers.each.with_index(1) do |buyer, i|
       districts = buyer.districts.any? ? buyer.districts.join(", ") : "Tous quartiers"
       text += "#{i}. *#{buyer.name}*\n"
-      text += "   #{buyer.sale? ? "Vente" : "Location"} · #{districts}\n"
+      text += "   #{buyer.sale? ? "Achat" : "Location"} · #{districts}\n"
       text += "   #{format_rooms(buyer)} · #{format_price(buyer)}\n\n"
     end
 
@@ -282,9 +282,9 @@ class BotController
   # Keyboard helpers
   def send_transaction_type_keyboard(chat_id)
     keyboard = [
-      [{ text: "Vente", callback_data: "sale" }, { text: "Location", callback_data: "rental" }]
+      [{ text: "Achat", callback_data: "sale" }, { text: "Location", callback_data: "rental" }]
     ]
-    send_message(chat_id, "Vente ou location ?", reply_markup: inline_keyboard(keyboard))
+    send_message(chat_id, "Achat ou location ?", reply_markup: inline_keyboard(keyboard))
   end
 
   def send_property_types_keyboard(chat_id, selected)
