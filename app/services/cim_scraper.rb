@@ -23,12 +23,14 @@ class CimScraper
 
   private
 
-  def scrape_listings(path, transaction_type)
+  def scrape_listings(base_path, transaction_type)
     listings = []
     page = 1
 
     loop do
-      url = "#{BASE_URL}#{path}?page=#{page}"
+      # Pagination is path-based: /en/sales/grid, /en/sales/grid/2, /en/sales/grid/3
+      path = page == 1 ? base_path : "#{base_path}/#{page}"
+      url = "#{BASE_URL}#{path}"
       html = fetch_with_rate_limit(url)
       break if html.nil?
 
@@ -101,7 +103,7 @@ class CimScraper
     text_content = article.text
 
     {
-      external_id: external_id,
+      external_id: "#{transaction_type}_#{external_id}",
       transaction_type: transaction_type,
       url: url,
       property_type: extract_property_type(title, url),
