@@ -11,8 +11,11 @@ class BotController
     rooms_min rooms_max price_min price_max area_min done
   ].freeze
 
+  # Class-level storage for conversation state (persists across requests)
+  @@conversations = {}
+
   def initialize
-    @conversations = {}
+    @conversations = @@conversations
   end
 
   def handle_update(update)
