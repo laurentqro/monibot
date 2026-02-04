@@ -140,34 +140,32 @@ class BotController
       conv[:data][:transaction_type] = data.to_sym
       conv[:step] = :property_types
       conv[:data][:property_types] = []
+      msg = send_property_types_keyboard(chat_id, conv[:data][:property_types])
+      conv[:message_id] = msg&.dig("result", "message_id")
       set_conversation(chat_id, conv)
-      send_property_types_keyboard(chat_id, conv[:data][:property_types])
 
     when :property_types
       if data == "done"
         conv[:step] = :districts
         conv[:data][:districts] = []
+        msg = send_districts_keyboard(chat_id, conv[:data][:districts])
+        conv[:message_id] = msg&.dig("result", "message_id")
+        set_conversation(chat_id, conv)
       else
         toggle_selection(conv[:data][:property_types], data)
-      end
-      set_conversation(chat_id, conv)
-      if data == "done"
-        send_districts_keyboard(chat_id, conv[:data][:districts])
-      else
-        send_property_types_keyboard(chat_id, conv[:data][:property_types])
+        set_conversation(chat_id, conv)
+        update_property_types_keyboard(chat_id, conv[:message_id], conv[:data][:property_types])
       end
 
     when :districts
       if data == "done"
         conv[:step] = :rooms_min
-      else
-        toggle_selection(conv[:data][:districts], data)
-      end
-      set_conversation(chat_id, conv)
-      if data == "done"
+        set_conversation(chat_id, conv)
         send_rooms_keyboard(chat_id, :min)
       else
-        send_districts_keyboard(chat_id, conv[:data][:districts])
+        toggle_selection(conv[:data][:districts], data)
+        set_conversation(chat_id, conv)
+        update_districts_keyboard(chat_id, conv[:message_id], conv[:data][:districts])
       end
 
     when :rooms_min
@@ -290,21 +288,39 @@ class BotController
   end
 
   def send_property_types_keyboard(chat_id, selected)
+    send_message(chat_id, "Types de biens ? (sélectionnez puis Terminé)", reply_markup: property_types_markup(selected))
+  end
+
+  def update_property_types_keyboard(chat_id, message_id, selected)
+    return unless message_id
+    edit_message_reply_markup(chat_id, message_id, property_types_markup(selected))
+  end
+
+  def property_types_markup(selected)
     keyboard = PROPERTY_TYPES.map do |pt|
       mark = selected.include?(pt) ? "✓ " : ""
       [{ text: "#{mark}#{pt.capitalize}", callback_data: pt }]
     end
     keyboard << [{ text: "Terminé ➔", callback_data: "done" }]
-    send_message(chat_id, "Types de biens ? (sélectionnez puis Terminé)", reply_markup: inline_keyboard(keyboard))
+    inline_keyboard(keyboard)
   end
 
   def send_districts_keyboard(chat_id, selected)
+    send_message(chat_id, "Quartiers ? (sélectionnez puis Terminé)", reply_markup: districts_markup(selected))
+  end
+
+  def update_districts_keyboard(chat_id, message_id, selected)
+    return unless message_id
+    edit_message_reply_markup(chat_id, message_id, districts_markup(selected))
+  end
+
+  def districts_markup(selected)
     keyboard = DISTRICTS.map do |d|
       mark = selected.include?(d) ? "✓ " : ""
       [{ text: "#{mark}#{d}", callback_data: d }]
     end
     keyboard << [{ text: "Terminé ➔", callback_data: "done" }]
-    send_message(chat_id, "Quartiers ? (sélectionnez puis Terminé)", reply_markup: inline_keyboard(keyboard))
+    inline_keyboard(keyboard)
   end
 
   def send_rooms_keyboard(chat_id, type)
@@ -415,6 +431,14 @@ class BotController
 
   def answer_callback(callback_id)
     Telegram.bot.api.answer_callback_query(callback_query_id: callback_id)
+  end
+
+  def edit_message_reply_markup(chat_id, message_id, reply_markup)
+    Telegram.bot.api.edit_message_reply_markup(
+      chat_id:,
+      message_id:,
+      reply_markup:
+    )
   end
 
   def inline_keyboard(buttons)
