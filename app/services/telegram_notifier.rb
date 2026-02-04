@@ -128,7 +128,7 @@ class TelegramNotifier
       ]
     )
 
-    Telegram.bot.send_message(
+    Telegram.bot.api.send_message(
       chat_id: telegram_id,
       text: message,
       reply_markup: keyboard

@@ -370,7 +370,7 @@ class BotController
 
   # Telegram API helpers
   def send_message(chat_id, text, parse_mode: nil, reply_markup: nil)
-    Telegram.bot.send_message(
+    Telegram.bot.api.send_message(
       chat_id:,
       text:,
       parse_mode:,
@@ -379,7 +379,7 @@ class BotController
   end
 
   def answer_callback(callback_id)
-    Telegram.bot.answer_callback_query(callback_query_id: callback_id)
+    Telegram.bot.api.answer_callback_query(callback_query_id: callback_id)
   end
 
   def inline_keyboard(buttons)
