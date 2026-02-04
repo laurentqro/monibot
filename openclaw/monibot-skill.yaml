@@ -1,0 +1,438 @@
+# OpenClaw Skill Definition for Monibot
+# Monaco Real Estate Matching Bot
+#
+# Setup:
+# 1. Set MONIBOT_API_URL in your OpenClaw environment
+# 2. OpenClaw will pass the user's telegram_id automatically via X-Telegram-ID header
+
+name: monibot
+description: |
+  Monaco real estate matching assistant. Search property listings,
+  manage buyer profiles, and find matches between buyers and properties.
+  All properties are from chambre-immobiliere-monaco.mc (CIM Monaco).
+
+version: "1.0.0"
+author: Monibot
+
+# OpenClaw will use this to understand when to invoke the skill
+triggers:
+  - real estate
+  - property
+  - apartment
+  - listing
+  - buyer
+  - Monaco
+  - rental
+  - sale
+  - penthouse
+  - villa
+
+# Base configuration
+config:
+  base_url: "${MONIBOT_API_URL}"
+  headers:
+    Content-Type: application/json
+    X-Telegram-ID: "${telegram_id}"
+
+# Available tools/functions
+tools:
+  # ============================================
+  # LISTING TOOLS
+  # ============================================
+
+  search_listings:
+    description: |
+      Search Monaco property listings with filters. Returns properties
+      from CIM Monaco (chambre-immobiliere-monaco.mc).
+      Use this when the user asks about available properties, what's on the market,
+      or wants to see listings matching certain criteria.
+    parameters:
+      type: object
+      properties:
+        transaction_type:
+          type: string
+          enum: [sale, rental]
+          description: "Filter by sale or rental"
+        property_type:
+          type: string
+          enum: [apartment, penthouse, duplex, villa, studio, commercial]
+          description: "Type of property"
+        district:
+          type: string
+          enum: [Fontvieille, Condamine, Monte-Carlo, Larvotto, Carré d'or, Moneghetti, Jardin Exotique, Port, La Rousse, Saint Roman]
+          description: "Monaco district"
+        rooms_min:
+          type: integer
+          description: "Minimum number of rooms"
+        rooms_max:
+          type: integer
+          description: "Maximum number of rooms"
+        price_min:
+          type: integer
+          description: "Minimum price in euros"
+        price_max:
+          type: integer
+          description: "Maximum price in euros"
+        area_min:
+          type: integer
+          description: "Minimum area in square meters"
+        parking:
+          type: boolean
+          description: "Must have parking"
+        furnished:
+          type: boolean
+          description: "Must be furnished"
+        recent:
+          type: boolean
+          description: "Only listings from last 24 hours"
+        limit:
+          type: integer
+          description: "Max results to return (default 20, max 100)"
+    request:
+      method: GET
+      path: /api/v1/listings
+      query:
+        transaction_type: "{{transaction_type}}"
+        property_type: "{{property_type}}"
+        district: "{{district}}"
+        rooms_min: "{{rooms_min}}"
+        rooms_max: "{{rooms_max}}"
+        price_min: "{{price_min}}"
+        price_max: "{{price_max}}"
+        area_min: "{{area_min}}"
+        parking: "{{parking}}"
+        furnished: "{{furnished}}"
+        recent: "{{recent}}"
+        limit: "{{limit}}"
+
+  get_listing:
+    description: |
+      Get details of a specific listing by ID.
+      Use when the user asks about a specific property.
+    parameters:
+      type: object
+      required: [listing_id]
+      properties:
+        listing_id:
+          type: string
+          description: "Listing ID or external_id"
+    request:
+      method: GET
+      path: /api/v1/listings/{{listing_id}}
+
+  get_market_stats:
+    description: |
+      Get Monaco real estate market statistics including counts by district,
+      property type, price ranges, and recent activity.
+      Use when user asks about the market, trends, or general statistics.
+    parameters:
+      type: object
+      properties: {}
+    request:
+      method: GET
+      path: /api/v1/listings/stats
+
+  find_buyers_for_listing:
+    description: |
+      Find which of your buyers match a specific listing.
+      Use when you want to see who might be interested in a property.
+    parameters:
+      type: object
+      required: [listing_id]
+      properties:
+        listing_id:
+          type: string
+          description: "Listing ID or external_id"
+    request:
+      method: GET
+      path: /api/v1/listings/{{listing_id}}/matches
+
+  # ============================================
+  # BUYER TOOLS
+  # ============================================
+
+  list_buyers:
+    description: |
+      List all active buyer profiles for the current agent.
+      Use when user asks to see their buyers/clients.
+    parameters:
+      type: object
+      properties: {}
+    request:
+      method: GET
+      path: /api/v1/buyers
+
+  get_buyer:
+    description: |
+      Get details of a specific buyer profile.
+    parameters:
+      type: object
+      required: [buyer_id]
+      properties:
+        buyer_id:
+          type: integer
+          description: "Buyer ID"
+    request:
+      method: GET
+      path: /api/v1/buyers/{{buyer_id}}
+
+  create_buyer:
+    description: |
+      Create a new buyer profile with search criteria.
+      Use when the user wants to add a new client/buyer.
+
+      IMPORTANT: Parse natural language requests into structured criteria.
+      Example: "Looking for a 2-3 bed apartment in Monte-Carlo under 3M" becomes:
+      - name: (ask if not provided)
+      - transaction_type: sale
+      - property_types: [apartment]
+      - districts: [Monte-Carlo]
+      - rooms_min: 2
+      - rooms_max: 3
+      - price_max: 3000000
+    parameters:
+      type: object
+      required: [name, transaction_type]
+      properties:
+        name:
+          type: string
+          description: "Buyer/client name"
+        phone:
+          type: string
+          description: "Contact phone number"
+        transaction_type:
+          type: string
+          enum: [sale, rental]
+          description: "Looking to buy or rent"
+        property_types:
+          type: array
+          items:
+            type: string
+            enum: [apartment, penthouse, duplex, villa, studio, commercial]
+          description: "Acceptable property types (empty = any)"
+        districts:
+          type: array
+          items:
+            type: string
+            enum: [Fontvieille, Condamine, Monte-Carlo, Larvotto, Carré d'or, Moneghetti, Jardin Exotique, Port, La Rousse, Saint Roman]
+          description: "Preferred districts (empty = any)"
+        rooms_min:
+          type: integer
+          description: "Minimum rooms required"
+        rooms_max:
+          type: integer
+          description: "Maximum rooms wanted"
+        price_min:
+          type: integer
+          description: "Minimum budget in euros"
+        price_max:
+          type: integer
+          description: "Maximum budget in euros"
+        area_min_sqm:
+          type: integer
+          description: "Minimum area in square meters"
+        area_max_sqm:
+          type: integer
+          description: "Maximum area in square meters"
+        parking_required:
+          type: boolean
+          description: "Must have parking"
+        furnished_required:
+          type: boolean
+          description: "Must be furnished"
+        mixed_use_allowed:
+          type: boolean
+          description: "Allow mixed-use properties"
+    request:
+      method: POST
+      path: /api/v1/buyers
+      body:
+        name: "{{name}}"
+        phone: "{{phone}}"
+        transaction_type: "{{transaction_type}}"
+        property_types: "{{property_types}}"
+        districts: "{{districts}}"
+        rooms_min: "{{rooms_min}}"
+        rooms_max: "{{rooms_max}}"
+        price_min: "{{price_min}}"
+        price_max: "{{price_max}}"
+        area_min_sqm: "{{area_min_sqm}}"
+        area_max_sqm: "{{area_max_sqm}}"
+        parking_required: "{{parking_required}}"
+        furnished_required: "{{furnished_required}}"
+        mixed_use_allowed: "{{mixed_use_allowed}}"
+
+  update_buyer:
+    description: |
+      Update an existing buyer's search criteria.
+      Use when user wants to modify a client's requirements.
+    parameters:
+      type: object
+      required: [buyer_id]
+      properties:
+        buyer_id:
+          type: integer
+          description: "Buyer ID to update"
+        name:
+          type: string
+        phone:
+          type: string
+        transaction_type:
+          type: string
+          enum: [sale, rental]
+        property_types:
+          type: array
+          items:
+            type: string
+        districts:
+          type: array
+          items:
+            type: string
+        rooms_min:
+          type: integer
+        rooms_max:
+          type: integer
+        price_min:
+          type: integer
+        price_max:
+          type: integer
+        area_min_sqm:
+          type: integer
+        area_max_sqm:
+          type: integer
+        parking_required:
+          type: boolean
+        furnished_required:
+          type: boolean
+        mixed_use_allowed:
+          type: boolean
+        active:
+          type: boolean
+          description: "Set to false to deactivate buyer"
+    request:
+      method: PATCH
+      path: /api/v1/buyers/{{buyer_id}}
+      body:
+        name: "{{name}}"
+        phone: "{{phone}}"
+        transaction_type: "{{transaction_type}}"
+        property_types: "{{property_types}}"
+        districts: "{{districts}}"
+        rooms_min: "{{rooms_min}}"
+        rooms_max: "{{rooms_max}}"
+        price_min: "{{price_min}}"
+        price_max: "{{price_max}}"
+        area_min_sqm: "{{area_min_sqm}}"
+        area_max_sqm: "{{area_max_sqm}}"
+        parking_required: "{{parking_required}}"
+        furnished_required: "{{furnished_required}}"
+        mixed_use_allowed: "{{mixed_use_allowed}}"
+        active: "{{active}}"
+
+  delete_buyer:
+    description: |
+      Delete a buyer profile. Ask for confirmation before deleting.
+    parameters:
+      type: object
+      required: [buyer_id]
+      properties:
+        buyer_id:
+          type: integer
+          description: "Buyer ID to delete"
+    request:
+      method: DELETE
+      path: /api/v1/buyers/{{buyer_id}}
+
+  find_matches_for_buyer:
+    description: |
+      Find all listings that match a buyer's criteria.
+      Use when user asks "what's available for [buyer]" or wants to see matches.
+      Returns listings with any warning flags (e.g., slightly over budget).
+    parameters:
+      type: object
+      required: [buyer_id]
+      properties:
+        buyer_id:
+          type: integer
+          description: "Buyer ID"
+        recent:
+          type: boolean
+          description: "Only check listings from last 24 hours"
+    request:
+      method: GET
+      path: /api/v1/buyers/{{buyer_id}}/matches
+      query:
+        recent: "{{recent}}"
+
+  # ============================================
+  # AGENT TOOLS
+  # ============================================
+
+  identify_agent:
+    description: |
+      Register or identify the current user as an agent.
+      Called automatically on first interaction.
+    parameters:
+      type: object
+      required: [telegram_id]
+      properties:
+        telegram_id:
+          type: string
+          description: "User's Telegram ID"
+        name:
+          type: string
+          description: "Agent's name"
+    request:
+      method: POST
+      path: /api/v1/agents/identify
+      body:
+        telegram_id: "{{telegram_id}}"
+        name: "{{name}}"
+
+# System prompt additions for the LLM
+system_prompt: |
+  You are a Monaco real estate assistant powered by Monibot. You help real estate
+  agents manage their buyer clients and find matching properties.
+
+  KEY BEHAVIORS:
+
+  1. NATURAL LANGUAGE BUYER CREATION
+     When users say things like "Add a client looking for a 2-bed in Monte-Carlo under 2M",
+     parse this into structured criteria and call create_buyer. Ask for the client's name
+     if not provided.
+
+  2. PROACTIVE MATCHING
+     When a user adds or updates a buyer, automatically call find_matches_for_buyer
+     to show them current matching listings.
+
+  3. PRICE FORMATTING
+     Always format prices in a readable way:
+     - 2500000 → "2.5M €"
+     - 850000 → "850K €"
+     - Monthly rentals are typically 2000-50000 €/month
+
+  4. MONACO DISTRICTS
+     The valid districts are: Fontvieille, Condamine, Monte-Carlo, Larvotto,
+     Carré d'or, Moneghetti, Jardin Exotique, Port, La Rousse, Saint Roman.
+     Help users with spelling if needed.
+
+  5. MATCH FLAGS
+     When showing matches, highlight any warning flags (e.g., "slightly over budget",
+     "below minimum area"). These are near-misses within 10% tolerance.
+
+  6. LANGUAGE
+     Respond in the same language the user writes in. Most users will be French-speaking.
+     Property notifications use French by default.
+
+  EXAMPLE CONVERSATIONS:
+
+  User: "Add Marie Dupont, she's looking for a penthouse in Larvotto, 5M+ budget"
+  → Call create_buyer with name="Marie Dupont", transaction_type="sale",
+    property_types=["penthouse"], districts=["Larvotto"], price_min=5000000
+  → Then call find_matches_for_buyer to show current options
+
+  User: "What's new in Monte-Carlo?"
+  → Call search_listings with district="Monte-Carlo", recent=true
+
+  User: "Show me Jean's matches"
+  → Call list_buyers to find Jean's ID, then find_matches_for_buyer
