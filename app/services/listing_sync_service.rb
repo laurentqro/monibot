@@ -24,10 +24,12 @@ class ListingSyncService
         rooms: listing_data[:rooms],
         price: listing_data[:price],
         area_sqm: listing_data[:area_sqm],
+        bathrooms: listing_data[:bathrooms],
         has_parking: listing_data[:has_parking],
         furnished: listing_data[:furnished],
         mixed_use: listing_data[:mixed_use],
         url: listing_data[:url],
+        agency_name: listing_data[:agency_name],
         synced_at: Time.current
       )
 

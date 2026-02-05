@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_02_03_222036) do
+ActiveRecord::Schema[8.1].define(version: 2026_02_05_210442) do
   create_table "agents", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "locale", default: "fr"
@@ -57,8 +57,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_03_222036) do
   end
 
   create_table "listings", force: :cascade do |t|
+    t.string "agency_name"
     t.integer "agent_id"
     t.integer "area_sqm"
+    t.integer "bathrooms"
     t.datetime "created_at", null: false
     t.string "district"
     t.string "external_id"

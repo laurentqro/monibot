@@ -111,9 +111,11 @@ class CimScraper
       price: extract_price(article),
       rooms: extract_rooms(article),
       area_sqm: extract_area(article),
+      bathrooms: extract_bathrooms(article),
       has_parking: extract_parking(text_content),
       furnished: extract_furnished(text_content),
-      mixed_use: extract_mixed_use(text_content)
+      mixed_use: extract_mixed_use(text_content),
+      agency_name: extract_agency_name(article)
     }
   end
 
@@ -182,6 +184,17 @@ class CimScraper
     nil
   end
 
+  def extract_bathrooms(article)
+    img = article.at_css("img[src*='bain']")
+    if img
+      parent = img.parent
+      text = parent&.text || ""
+      match = text.match(/(\d+)/)
+      return match[1].to_i if match
+    end
+    nil
+  end
+
   def extract_area(article)
     # Look for area near surface icon (src contains 'surface')
     img = article.at_css("img[src*='surface']")
@@ -211,5 +224,14 @@ class CimScraper
 
   def extract_mixed_use(text)
     text.downcase.include?("mixed use") || text.downcase.include?("usage mixte")
+  end
+
+  def extract_agency_name(article)
+    article.xpath(".//comment()").each do |comment|
+      if (match = comment.text.match(/alt="([^"]+)"/))
+        return match[1]
+      end
+    end
+    nil
   end
 end

@@ -31,33 +31,35 @@ class TelegramNotifier
     lines = []
 
     # Header
-    lines << "🏠 Nouveau bien pour #{buyer.name}"
+    lines << "🏠 Nouveau bien pour <b>#{buyer.name}</b>"
     lines << ""
 
-    # Property details
-    property_line = "#{listing.property_type.capitalize}"
-    property_line += " #{listing.rooms} pièces" if listing.rooms
-    property_line += " à #{listing.district}" if listing.district.present?
-    lines << property_line
+    # Property summary
+    transaction = listing.sale? ? "Vente" : "Location"
+    summary = "#{transaction} · #{listing.property_type.capitalize}"
+    summary += " #{listing.rooms} pièces" if listing.rooms
+    lines << "<b>#{summary}</b>"
 
-    details = []
-    details << format_price(listing.price) if listing.price
-    details << "#{listing.area_sqm} m²" if listing.area_sqm
-    details << "Parking inclus" if listing.has_parking
-    details << "Meublé" if listing.furnished
-    lines << details.join(" · ")
+    # Details — one per line with emoji
+    lines << "📍 #{listing.district}" if listing.district.present?
+    lines << "🏢 #{listing.agency_name}" if listing.agency_name.present?
+    lines << "💰 #{format_price(listing.price)}" if listing.price
+    lines << "📐 #{listing.area_sqm} m²" if listing.area_sqm
+    lines << "🚿 #{listing.bathrooms} sdb" if listing.bathrooms
+    lines << "🅿️ Parking inclus" if listing.has_parking
+    lines << "🛋 Meublé" if listing.furnished
 
     lines << ""
 
     # Match criteria
     criteria = []
-    criteria << "✓ quartier" if buyer.districts.empty? || buyer.districts.include?(listing.district)
-    criteria << "✓ pièces" if rooms_match?(buyer, listing)
-    criteria << "✓ budget" if price_exact_match?(buyer, listing)
-    criteria << "✓ parking" if buyer.parking_required && listing.has_parking
-    criteria << "✓ meublé" if buyer.furnished_required && listing.furnished
+    criteria << "quartier" if buyer.districts.empty? || buyer.districts.include?(listing.district)
+    criteria << "pièces" if rooms_match?(buyer, listing)
+    criteria << "budget" if price_exact_match?(buyer, listing)
+    criteria << "parking" if buyer.parking_required && listing.has_parking
+    criteria << "meublé" if buyer.furnished_required && listing.furnished
 
-    lines << criteria.join(" · ") if criteria.any?
+    lines << "✅ #{criteria.join(" · ")}" if criteria.any?
 
     # Near-miss warnings
     flags.each do |flag|
@@ -67,7 +69,7 @@ class TelegramNotifier
     lines << ""
 
     # Contact
-    lines << "📞 #{buyer.phone}" if buyer.phone.present?
+    lines << "📞 <a href=\"tel:#{buyer.phone}\">#{buyer.phone}</a>" if buyer.phone.present?
 
     lines.join("\n")
   end
@@ -131,6 +133,7 @@ class TelegramNotifier
     Telegram.bot.api.send_message(
       chat_id: telegram_id,
       text: message,
+      parse_mode: "HTML",
       reply_markup: keyboard
     )
   end
