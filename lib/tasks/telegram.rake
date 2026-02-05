@@ -74,6 +74,6 @@ namespace :telegram do
   rescue Telegram::Bot::Exceptions::ResponseError => e
     puts "✗ Telegram API error: #{e.message}"
   rescue => e
-    puts "✗ Failed: #{e.message}"
+    puts "✗ Failed: #{e.message}\n#{e.backtrace.first(5).join("\n")}"
   end
 end
