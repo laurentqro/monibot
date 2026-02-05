@@ -40,14 +40,14 @@ class TelegramNotifier
     summary += " #{listing.rooms} pièces" if listing.rooms
     lines << "<b>#{summary}</b>"
 
-    # Details — one per line with emoji
-    lines << "📍 #{listing.district}" if listing.district.present?
-    lines << "🏢 #{listing.agency_name}" if listing.agency_name.present?
-    lines << "💰 #{format_price(listing.price)}" if listing.price
-    lines << "📐 #{listing.area_sqm} m²" if listing.area_sqm
-    lines << "🚿 #{listing.bathrooms} sdb" if listing.bathrooms
-    lines << "🅿️ Parking inclus" if listing.has_parking
-    lines << "🛋 Meublé" if listing.furnished
+    # Details
+    lines << listing.district if listing.district.present?
+    lines << listing.agency_name if listing.agency_name.present?
+    lines << format_price(listing.price) if listing.price
+    lines << "#{listing.area_sqm} m²" if listing.area_sqm
+    lines << "#{listing.bathrooms} sdb" if listing.bathrooms
+    lines << "Parking inclus" if listing.has_parking
+    lines << "Meublé" if listing.furnished
 
     lines << ""
 
@@ -69,7 +69,7 @@ class TelegramNotifier
     lines << ""
 
     # Contact
-    lines << "📞 <a href=\"tel:#{buyer.phone}\">#{buyer.phone}</a>" if buyer.phone.present?
+    lines << "<a href=\"tel:#{buyer.phone}\">#{buyer.phone}</a>" if buyer.phone.present?
 
     lines.join("\n")
   end
