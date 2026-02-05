@@ -7,7 +7,7 @@ class SendMarketDigestJob < ApplicationJob
     digest = MarketDigest.compute!
     message = MarketDigestFormatter.new.format(digest)
 
-    Agent.find_each do |agent|
+    Agent.approved.find_each do |agent|
       Telegram.bot.api.send_message(
         chat_id: agent.telegram_id,
         text: message,

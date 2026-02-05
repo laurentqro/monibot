@@ -3,8 +3,8 @@ require "minitest/mock"
 
 class SendMarketDigestJobTest < ActiveSupport::TestCase
   def setup
-    @agent1 = Agent.create!(telegram_id: "111", name: "Agent One")
-    @agent2 = Agent.create!(telegram_id: "222", name: "Agent Two")
+    @agent1 = Agent.create!(telegram_id: "111", name: "Agent One", approved: true)
+    @agent2 = Agent.create!(telegram_id: "222", name: "Agent Two", approved: true)
   end
 
   test "sends digest to all agents" do
@@ -44,6 +44,22 @@ class SendMarketDigestJobTest < ActiveSupport::TestCase
     end
 
     assert_equal 2, call_count
+  end
+
+  test "does not send digest to unapproved agents" do
+    create_listing
+    unapproved = Agent.create!(telegram_id: "333", name: "Unapproved", approved: false)
+    sent_to = []
+
+    fake_api = build_fake_api { |chat_id:, **| sent_to << chat_id }
+
+    Telegram.stub(:bot, build_fake_bot(fake_api)) do
+      SendMarketDigestJob.perform_now
+    end
+
+    assert_includes sent_to, "111"
+    assert_includes sent_to, "222"
+    refute_includes sent_to, "333"
   end
 
   test "creates a MarketDigest record" do

@@ -41,6 +41,15 @@ class BotController
     text = update.message&.text || ""
     callback_data = update.callback_query&.data
 
+    # /start always passes through so users can activate
+    unless text.start_with?("/start")
+      agent = Agent.find_by(telegram_id: chat_id.to_s)
+      unless agent&.approved?
+        send_unapproved_message(chat_id)
+        return
+      end
+    end
+
     if callback_data
       handle_callback(chat_id, callback_data, update.callback_query.id)
     elsif text.start_with?("/")
@@ -53,10 +62,13 @@ class BotController
   private
 
   def handle_command(chat_id, text)
-    command = text.split.first.downcase
+    parts = text.split
+    command = parts.first.downcase
 
     case command
-    when "/start", "/demarrer", "/aide"
+    when "/start"
+      handle_start(chat_id, parts[1])
+    when "/demarrer", "/aide"
       send_help(chat_id)
     when "/ajouter"
       start_add_flow(chat_id)
@@ -67,6 +79,42 @@ class BotController
     else
       send_message(chat_id, "Commande inconnue. Tapez /aide pour l'aide.")
     end
+  end
+
+  def handle_start(chat_id, code)
+    agent = Agent.find_by(telegram_id: chat_id.to_s)
+
+    if agent&.approved?
+      send_help(chat_id)
+      return
+    end
+
+    if code.blank?
+      send_unapproved_message(chat_id)
+      return
+    end
+
+    expected = Rails.application.config.invite_code.to_s
+    unless ActiveSupport::SecurityUtils.secure_compare(code, expected)
+      send_message(chat_id, "Code invalide. Contactez votre administrateur CIM pour obtenir le code d'accès.")
+      return
+    end
+
+    agent = Agent.find_or_create_by!(telegram_id: chat_id.to_s) do |a|
+      a.name = "Agent #{chat_id}"
+    end
+    agent.update!(approved: true)
+
+    send_message(chat_id, "Bienvenue ! Votre accès a été activé. Tapez /aide pour découvrir les commandes.")
+  end
+
+  def send_unapproved_message(chat_id)
+    text = <<~MSG
+      Ce bot est réservé aux membres CIM.
+      Pour activer votre accès, envoyez :
+      /start <code d'invitation>
+    MSG
+    send_message(chat_id, text)
   end
 
   def send_help(chat_id)
