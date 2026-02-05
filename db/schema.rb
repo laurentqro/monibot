@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_02_05_210442) do
+ActiveRecord::Schema[8.1].define(version: 2026_02_05_215435) do
   create_table "agents", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "locale", default: "fr"
@@ -78,6 +78,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_05_210442) do
     t.integer "visibility"
     t.index ["agent_id"], name: "index_listings_on_agent_id"
     t.index ["external_id"], name: "index_listings_on_external_id", unique: true
+  end
+
+  create_table "market_digests", force: :cascade do |t|
+    t.datetime "computed_at", null: false
+    t.datetime "created_at", null: false
+    t.text "data", null: false
+    t.datetime "updated_at", null: false
+    t.index ["computed_at"], name: "index_market_digests_on_computed_at"
   end
 
   create_table "notifications", force: :cascade do |t|

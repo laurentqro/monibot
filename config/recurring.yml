@@ -19,8 +19,18 @@ production:
     queue: default
     schedule: every hour
 
+  send_market_digest:
+    class: SendMarketDigestJob
+    queue: default
+    schedule: every Monday at 8am
+
 development:
   sync_listings:
     class: SyncListingsJob
     queue: default
     schedule: every hour
+
+  send_market_digest:
+    class: SendMarketDigestJob
+    queue: default
+    schedule: every Monday at 8am

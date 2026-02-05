@@ -61,4 +61,5 @@ end
 
 group :test do
   gem "webmock"
+  gem "minitest-mock", "~> 5.27"
 end
