@@ -4,37 +4,47 @@ Monaco real estate matching bot that automatically scrapes property listings, ma
 
 ## Features
 
-- **Automated Scraping**: Fetches listings from [Chambre Immobilière de Monaco](https://www.chambre-immobiliere-monaco.mc) every 15 minutes
+- **Automated Scraping**: Fetches listings from [Chambre Immobilière de Monaco](https://www.chambre-immobiliere-monaco.mc) with incremental sync every 2 minutes and full sync every hour
 - **Smart Matching**: Matches buyers to listings with 10% soft margins for price and area (flags near-misses without rejecting)
 - **Telegram Bot**: Agents manage buyer criteria through conversational commands
-- **French Notifications**: Sends detailed property alerts with match criteria and warnings
+- **French Notifications**: Sends detailed property alerts with listing photos, match criteria, and warnings
+- **Weekly Market Digest**: Automated Monday digest with price/m², new listing velocity, supply by district, and rental yields
+- **Invite Code Access Control**: Restricted access for CIM members via invite code
 
 ## Architecture
 
 ```
-┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
-│  SyncListingsJob │────▶│  ListingSyncService │────▶│    Listings     │
-│  (every 15 min)  │     │                    │     │   (database)    │
-└─────────────────┘     └──────────────────┘     └────────┬────────┘
-                                                          │
-                                                          ▼
-┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
-│ TelegramNotifier │◀────│  MatchingService  │◀────│ ProcessMatchesJob│
-│                  │     │   (10% margins)   │     │                  │
-└─────────────────┘     └──────────────────┘     └─────────────────┘
+┌──────────────────────┐     ┌──────────────────┐     ┌─────────────────┐
+│ IncrementalSyncJob   │────▶│  ListingSyncService │────▶│    Listings     │
+│ (every 2 min)        │     │                    │     │   (database)    │
+├──────────────────────┤     └──────────────────┘     └────────┬────────┘
+│ SyncListingsJob      │                                       │
+│ (full sync, hourly)  │                                       ▼
+└──────────────────────┘     ┌──────────────────┐     ┌─────────────────┐
+                             │  MatchingService  │◀────│ ProcessMatchesJob│
+┌──────────────────────┐     │   (10% margins)   │     │                  │
+│ SendMarketDigestJob  │     └────────┬─────────┘     └─────────────────┘
+│ (weekly, Mondays)    │              │
+└──────────────────────┘              ▼
+                             ┌──────────────────┐
+                             │ TelegramNotifier  │
+                             │  (photos + flags) │
+                             └──────────────────┘
 ```
 
 ### Data Model
 
 ```
-Agent (telegram_id, name, locale)
+Agent (telegram_id, name, locale, approved)
   └─▶ Buyer (criteria: transaction_type, rooms, price, area, etc.)
         ├─▶ BuyerPropertyType (apartment, villa, penthouse, etc.)
         ├─▶ BuyerDistrict (Monte-Carlo, Larvotto, etc.)
         └─▶ Notification (tracks sent alerts to prevent duplicates)
 
-Listing (external_id, property details, synced_at)
+Listing (external_id, property details, thumbnail_url, synced_at)
   └─▶ Notification
+
+MarketDigest (weekly computed market stats: price/m², velocity, supply, yields)
 ```
 
 ## Requirements
@@ -208,7 +218,7 @@ bin/rails telegram:delete_webhook
 
 | File | Purpose |
 |------|---------|
-| `config/recurring.yml` | Scheduled jobs (15-min sync) |
+| `config/recurring.yml` | Scheduled jobs (incremental sync, full sync, digest) |
 | `config/queue.yml` | Solid Queue settings |
 | `config/deploy.yml` | Kamal deployment config |
 | `config/credentials.yml.enc` | Encrypted secrets (Telegram token) |
@@ -231,17 +241,21 @@ app/
 ├── controllers/
 │   └── telegram_webhooks_controller.rb  # Webhook endpoint
 ├── jobs/
-│   ├── sync_listings_job.rb             # Scheduled scraping
-│   └── process_matches_job.rb           # Match processing
+│   ├── sync_listings_job.rb             # Full hourly scraping
+│   ├── incremental_sync_listings_job.rb # Fast 2-min sync (first page only)
+│   ├── process_matches_job.rb           # Match processing
+│   └── send_market_digest_job.rb        # Weekly market digest
 ├── models/
 │   ├── agent.rb                         # Telegram users
 │   ├── buyer.rb                         # Buyer criteria
 │   ├── listing.rb                       # Property listings
+│   ├── market_digest.rb                 # Weekly market stats
 │   └── notification.rb                  # Sent alerts (dedup)
 ├── services/
 │   ├── cim_scraper.rb                   # CIM Monaco scraper
 │   ├── listing_sync_service.rb          # Upsert listings
 │   ├── matching_service.rb              # Match algorithm
+│   ├── market_digest_formatter.rb       # Format weekly digest
 │   └── telegram_notifier.rb             # Send alerts
 └── telegram/
     └── bot_controller.rb                # Bot commands

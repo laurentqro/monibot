@@ -34,11 +34,13 @@ bin/rails telegram:delete_webhook
 
 ### Data Flow
 
-1. `SyncListingsJob` runs every hour (configured in `config/recurring.yml`)
-2. `CimScraper` fetches listings from CIM Monaco website with rate limiting
-3. `ListingSyncService` upserts listings by `external_id`
-4. `ProcessMatchesJob` finds new matches using `MatchingService`
-5. `TelegramNotifier` sends French notifications to agents (with listing photo when available)
+1. `IncrementalSyncListingsJob` runs every 2 minutes (first page only, fast new-listing detection)
+2. `SyncListingsJob` runs every hour (full sync, configured in `config/recurring.yml`)
+3. `CimScraper` fetches listings from CIM Monaco website with rate limiting
+4. `ListingSyncService` upserts listings by `external_id`
+5. `ProcessMatchesJob` finds new matches using `MatchingService`
+6. `TelegramNotifier` sends French notifications to agents (with listing photo when available)
+7. `SendMarketDigestJob` sends weekly market digest every Monday at 8am
 
 ### Key Services
 
@@ -46,12 +48,15 @@ bin/rails telegram:delete_webhook
 
 - **MatchingService** (`app/services/matching_service.rb`): Matches buyers to listings. Uses 10% soft margins for price/area (flags near-misses without rejecting). Returns `Match` objects with `flags` array for warnings.
 
-- **BotController** (`app/telegram/bot_controller.rb`): Handles Telegram commands. Stores conversation state in Rails.cache. Commands: `/ajouter`, `/alertes`, `/supprimer`.
+- **MarketDigestFormatter** (`app/services/market_digest_formatter.rb`): Formats weekly market stats (price/m² by district, new listing velocity, supply breakdown, rental yields) as HTML for Telegram.
+
+- **BotController** (`app/telegram/bot_controller.rb`): Handles Telegram commands. Stores conversation state in Rails.cache. Invite code required for access. Commands: `/ajouter`, `/alertes`, `/supprimer`.
 
 ### Models
 
-- `Agent` → has_many `Buyer` → has_many `BuyerPropertyType`, `BuyerDistrict`
-- `Listing` → has_many `Notification` (for deduplication)
+- `Agent` (has `approved` flag, set via invite code) → has_many `Buyer` → has_many `BuyerPropertyType`, `BuyerDistrict`
+- `Listing` (includes `thumbnail_url`) → has_many `Notification` (for deduplication)
+- `MarketDigest` — weekly computed market statistics
 - Enums: `transaction_type` (sale/rental), `source` (scraped/manual), `visibility` (shared/private_listing)
 
 ### Configuration
