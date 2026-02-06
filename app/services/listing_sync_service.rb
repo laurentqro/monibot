@@ -30,6 +30,7 @@ class ListingSyncService
         mixed_use: listing_data[:mixed_use],
         url: listing_data[:url],
         agency_name: listing_data[:agency_name],
+        image_url: listing_data[:image_url],
         synced_at: Time.current
       )
 

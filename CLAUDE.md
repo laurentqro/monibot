@@ -34,15 +34,15 @@ bin/rails telegram:delete_webhook
 
 ### Data Flow
 
-1. `SyncListingsJob` runs every 15 minutes (configured in `config/recurring.yml`)
+1. `SyncListingsJob` runs every hour (configured in `config/recurring.yml`)
 2. `CimScraper` fetches listings from CIM Monaco website with rate limiting
 3. `ListingSyncService` upserts listings by `external_id`
 4. `ProcessMatchesJob` finds new matches using `MatchingService`
-5. `TelegramNotifier` sends French notifications to agents
+5. `TelegramNotifier` sends French notifications to agents (with listing photo when available)
 
 ### Key Services
 
-- **CimScraper** (`app/services/cim_scraper.rb`): Web scraper for chambre-immobiliere-monaco.mc. Parses `<article data-id>` elements within `div.results.grid`. Rate-limited at 1 req/sec.
+- **CimScraper** (`app/services/cim_scraper.rb`): Web scraper for chambre-immobiliere-monaco.mc. Parses `<article data-id>` elements within `div.results.grid`. Extracts thumbnail images from `div.head img`. Rate-limited at 2 req/sec.
 
 - **MatchingService** (`app/services/matching_service.rb`): Matches buyers to listings. Uses 10% soft margins for price/area (flags near-misses without rejecting). Returns `Match` objects with `flags` array for warnings.
 

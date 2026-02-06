@@ -8,7 +8,7 @@ class TelegramNotifier
     return false if Notification.exists?(buyer:, listing:)
 
     message = format_notification(buyer, listing, match.flags)
-    send_notification(agent.telegram_id, message, listing.url)
+    send_notification(agent.telegram_id, message, listing.url, image_url: listing.image_url)
 
     Notification.create!(buyer:, listing:, sent_at: Time.current)
     true
@@ -123,18 +123,28 @@ class TelegramNotifier
     end
   end
 
-  def send_notification(telegram_id, message, url)
+  def send_notification(telegram_id, message, url, image_url: nil)
     keyboard = Telegram::Bot::Types::InlineKeyboardMarkup.new(
       inline_keyboard: [
         [{ text: "Voir l'annonce →", url: }]
       ]
     )
 
-    Telegram.bot.api.send_message(
-      chat_id: telegram_id,
-      text: message,
-      parse_mode: "HTML",
-      reply_markup: keyboard
-    )
+    if image_url.present?
+      Telegram.bot.api.send_photo(
+        chat_id: telegram_id,
+        photo: image_url,
+        caption: message,
+        parse_mode: "HTML",
+        reply_markup: keyboard
+      )
+    else
+      Telegram.bot.api.send_message(
+        chat_id: telegram_id,
+        text: message,
+        parse_mode: "HTML",
+        reply_markup: keyboard
+      )
+    end
   end
 end

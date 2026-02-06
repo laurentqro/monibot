@@ -115,7 +115,8 @@ class CimScraper
       has_parking: extract_parking(text_content),
       furnished: extract_furnished(text_content),
       mixed_use: extract_mixed_use(text_content),
-      agency_name: extract_agency_name(article)
+      agency_name: extract_agency_name(article),
+      image_url: extract_image_url(article)
     }
   end
 
@@ -224,6 +225,13 @@ class CimScraper
 
   def extract_mixed_use(text)
     text.downcase.include?("mixed use") || text.downcase.include?("usage mixte")
+  end
+
+  def extract_image_url(article)
+    img = article.at_css("div.head img")
+    return nil unless img && img["src"].present?
+    src = img["src"]
+    src.start_with?("http") ? src : "#{BASE_URL}#{src}"
   end
 
   def extract_agency_name(article)
