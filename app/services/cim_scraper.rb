@@ -9,21 +9,21 @@ class CimScraper
     @last_request_at = nil
   end
 
-  def scrape_sales
-    scrape_listings("/en/sales/grid", :sale)
+  def scrape_sales(known_external_ids: nil)
+    scrape_listings("/en/sales/grid", :sale, known_external_ids:)
   end
 
-  def scrape_rentals
-    scrape_listings("/en/rentals/grid", :rental)
+  def scrape_rentals(known_external_ids: nil)
+    scrape_listings("/en/rentals/grid", :rental, known_external_ids:)
   end
 
-  def scrape_all
-    scrape_sales + scrape_rentals
+  def scrape_all(known_external_ids: nil)
+    scrape_sales(known_external_ids:) + scrape_rentals(known_external_ids:)
   end
 
   private
 
-  def scrape_listings(base_path, transaction_type)
+  def scrape_listings(base_path, transaction_type, known_external_ids: nil)
     listings = []
     page = 1
 
@@ -41,6 +41,12 @@ class CimScraper
 
       listings.concat(page_listings)
       Rails.logger.info "[CimScraper] Page #{page}: found #{page_listings.size} listings"
+
+      # Incremental mode: stop when entire page contains only known listings
+      if known_external_ids && page_listings.all? { |l| known_external_ids.include?(l[:external_id]) }
+        Rails.logger.info "[CimScraper] Incremental: all listings on page #{page} already known, stopping"
+        break
+      end
 
       page += 1
 

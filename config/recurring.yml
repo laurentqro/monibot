@@ -14,6 +14,11 @@ production:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
 
+  incremental_sync_listings:
+    class: IncrementalSyncListingsJob
+    queue: default
+    schedule: every 2 minutes
+
   sync_listings:
     class: SyncListingsJob
     queue: default
@@ -25,6 +30,11 @@ production:
     schedule: every Monday at 8am
 
 development:
+  incremental_sync_listings:
+    class: IncrementalSyncListingsJob
+    queue: default
+    schedule: every 2 minutes
+
   sync_listings:
     class: SyncListingsJob
     queue: default

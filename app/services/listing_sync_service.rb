@@ -46,6 +46,34 @@ class ListingSyncService
     Result.new(new_count:, updated_count:, total_count: scraped_listings.size)
   end
 
+  def incremental_sync
+    known_ids = Listing.where(source: :scraped).pluck(:external_id).to_set
+    scraped_listings = @scraper.scrape_all(known_external_ids: known_ids)
+
+    new_count = 0
+    updated_count = 0
+
+    scraped_listings.each do |listing_data|
+      next if known_ids.include?(listing_data[:external_id])
+
+      listing = Listing.new(
+        source: :scraped,
+        visibility: :shared,
+        **listing_data,
+        synced_at: Time.current
+      )
+
+      if listing.save
+        new_count += 1
+      else
+        Rails.logger.warn "[ListingSyncService] Failed to save listing #{listing_data[:external_id]}: #{listing.errors.full_messages.join(', ')}"
+      end
+    end
+
+    Rails.logger.info "[ListingSyncService] Incremental sync: #{new_count} new listings"
+    Result.new(new_count:, updated_count:, total_count: scraped_listings.size)
+  end
+
   def sync_and_process_matches
     result = sync
     ProcessMatchesJob.perform_later if result.new_count > 0
