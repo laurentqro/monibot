@@ -249,6 +249,28 @@ class BotController
     when :furnished
       conv[:data][:furnished_required] = (data == "yes") if data != "any"
       save_buyer(chat_id, conv)
+
+    when :select_remove
+      if data == "cancel"
+        delete_conversation(chat_id)
+        send_message(chat_id, "Suppression annulée.", reply_markup: main_reply_keyboard)
+      elsif data.start_with?("remove_")
+        buyer_id = data.delete_prefix("remove_").to_i
+        agent = Agent.find_by(telegram_id: chat_id.to_s)
+        buyer = agent&.buyers&.find_by(id: buyer_id)
+
+        if buyer
+          buyer.update!(active: false)
+          delete_conversation(chat_id)
+          send_message(chat_id, "Alerte pour *#{buyer.name}* supprimée.", parse_mode: "Markdown", reply_markup: main_reply_keyboard)
+        else
+          delete_conversation(chat_id)
+          send_message(chat_id, "Alerte introuvable.", reply_markup: main_reply_keyboard)
+        end
+      end
+
+    else
+      Rails.logger.warn "[BotController] Unhandled callback step=#{conv[:step]} data=#{data} chat_id=#{chat_id}"
     end
   end
 
