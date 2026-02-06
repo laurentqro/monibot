@@ -130,6 +130,8 @@ class BotController
       Je surveille les nouvelles annonces sur le site de la CIM toutes les 2 minutes et vous alerte dès qu'un bien correspond aux critères de vos clients.
 
       Ajoutez vos premières alertes pour commencer.
+
+      Créé par [Laurent Curau](https://laurentcurau.com) — développeur spécialisé dans l'immobilier à Monaco. Une idée d'outil ? hello@laurentcurau.com
     MSG
     send_message(chat_id, text, parse_mode: "Markdown", reply_markup: main_reply_keyboard)
   end
