@@ -125,14 +125,11 @@ class BotController
 
   def send_help(chat_id)
     text = <<~MSG
-      🏠 *Monibot - Assistant Immobilier Monaco*
+      🏠 *Monibot - Veille Immobilière Monaco*
 
-      Commandes disponibles:
-      /ajouter - Ajouter une nouvelle alerte
-      /alertes - Voir vos alertes actives
-      /supprimer - Supprimer une alerte
+      Je surveille les nouvelles annonces sur le site de la CIM toutes les 2 minutes et vous alerte dès qu'un bien correspond aux critères de vos clients.
 
-      Je vous notifierai automatiquement quand un bien correspond à vos critères.
+      Ajoutez vos premières alertes pour commencer.
     MSG
     send_message(chat_id, text, parse_mode: "Markdown", reply_markup: main_reply_keyboard)
   end
