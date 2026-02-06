@@ -11,4 +11,4 @@ module Telegram
 end
 
 Telegram.bot_token = Rails.application.credentials.dig(:telegram, :bot_token) || ENV["TELEGRAM_BOT_TOKEN"]
-Rails.application.config.invite_code = Rails.application.credentials.dig(:invite, :code) || ENV["INVITE_CODE"]
+Rails.application.config.invite_code = Rails.application.credentials.dig(:telegram, :invite_code) || ENV["TELEGRAM_INVITE_CODE"]
