@@ -193,7 +193,14 @@ class BotController
   def handle_callback(chat_id, data, callback_id)
     answer_callback(callback_id)
     conv = get_conversation(chat_id)
-    return unless conv
+
+    unless conv
+      # Handle stale inline keyboards (e.g. after cache expiry or app restart)
+      if data == "cancel" || data.start_with?("remove_")
+        send_message(chat_id, "Session expirée. Veuillez réessayer.", reply_markup: main_reply_keyboard)
+      end
+      return
+    end
 
     case conv[:step]
     when :transaction_type
