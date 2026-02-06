@@ -13,6 +13,12 @@ class BotController
 
   CONVERSATION_TTL = 1.hour
 
+  MENU_BUTTONS = {
+    "➕ Ajouter"   => :start_add_flow,
+    "📋 Alertes"   => :list_buyers,
+    "🗑 Supprimer" => :start_remove_flow
+  }.freeze
+
   private
 
   def conversations
@@ -105,7 +111,7 @@ class BotController
     end
     agent.update!(approved: true)
 
-    send_message(chat_id, "Bienvenue ! Votre accès a été activé. Tapez /aide pour découvrir les commandes.")
+    send_message(chat_id, "Bienvenue ! Votre accès a été activé. Tapez /aide pour découvrir les commandes.", reply_markup: main_reply_keyboard)
   end
 
   def send_unapproved_message(chat_id)
@@ -128,7 +134,7 @@ class BotController
 
       Je vous notifierai automatiquement quand un bien correspond à vos critères.
     MSG
-    send_message(chat_id, text, parse_mode: "Markdown")
+    send_message(chat_id, text, parse_mode: "Markdown", reply_markup: main_reply_keyboard)
   end
 
   def start_add_flow(chat_id)
@@ -142,8 +148,14 @@ class BotController
   end
 
   def handle_text_input(chat_id, text)
+    if (handler = MENU_BUTTONS[text])
+      delete_conversation(chat_id)
+      send(handler, chat_id)
+      return
+    end
+
     conv = get_conversation(chat_id)
-    return send_message(chat_id, "Tapez /ajouter pour créer une alerte.") unless conv
+    return send_message(chat_id, "Utilisez les boutons ci-dessous pour interagir.", reply_markup: main_reply_keyboard) unless conv
 
     case conv[:step]
     when :name
@@ -283,19 +295,19 @@ class BotController
       #{format_requirements(buyer)}
     MSG
 
-    send_message(chat_id, text, parse_mode: "Markdown")
+    send_message(chat_id, text, parse_mode: "Markdown", reply_markup: main_reply_keyboard)
   end
 
   def list_buyers(chat_id)
     agent = Agent.find_by(telegram_id: chat_id.to_s)
     unless agent
-      send_message(chat_id, "Aucune alerte enregistrée. Utilisez /ajouter pour commencer.")
+      send_message(chat_id, "Aucune alerte enregistrée. Utilisez le bouton Ajouter pour commencer.", reply_markup: main_reply_keyboard)
       return
     end
 
     buyers = agent.buyers.active.includes(:buyer_property_types, :buyer_districts)
     if buyers.empty?
-      send_message(chat_id, "Aucune alerte active.")
+      send_message(chat_id, "Aucune alerte active.", reply_markup: main_reply_keyboard)
       return
     end
 
@@ -307,7 +319,7 @@ class BotController
       text += "   #{format_rooms(buyer)} · #{format_price(buyer)}\n\n"
     end
 
-    send_message(chat_id, text, parse_mode: "Markdown")
+    send_message(chat_id, text, parse_mode: "Markdown", reply_markup: main_reply_keyboard)
   end
 
   def start_remove_flow(chat_id)
@@ -315,7 +327,7 @@ class BotController
     buyers = agent&.buyers&.active || []
 
     if buyers.empty?
-      send_message(chat_id, "Aucune alerte à supprimer.")
+      send_message(chat_id, "Aucune alerte à supprimer.", reply_markup: main_reply_keyboard)
       return
     end
 
@@ -491,5 +503,13 @@ class BotController
 
   def inline_keyboard(buttons)
     Telegram::Bot::Types::InlineKeyboardMarkup.new(inline_keyboard: buttons)
+  end
+
+  def main_reply_keyboard
+    Telegram::Bot::Types::ReplyKeyboardMarkup.new(
+      keyboard: [MENU_BUTTONS.keys.map { |t| Telegram::Bot::Types::KeyboardButton.new(text: t) }],
+      resize_keyboard: true,
+      is_persistent: true
+    )
   end
 end

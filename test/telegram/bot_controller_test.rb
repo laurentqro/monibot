@@ -148,6 +148,81 @@ class BotControllerTest < ActiveSupport::TestCase
     assert_match(/Monibot/, @sent_messages.first[:text])
   end
 
+  # --- Reply keyboard button taps ---
+
+  test "tapping Ajouter button triggers add flow" do
+    Agent.create!(telegram_id: "100", name: "Approved", approved: true)
+
+    stub_telegram do
+      @controller.handle_update(build_message_update(100, "➕ Ajouter"))
+    end
+
+    assert_equal 1, @sent_messages.size
+    assert_match(/nom du client/, @sent_messages.first[:text])
+  end
+
+  test "tapping Alertes button triggers list buyers" do
+    Agent.create!(telegram_id: "100", name: "Approved", approved: true)
+
+    stub_telegram do
+      @controller.handle_update(build_message_update(100, "📋 Alertes"))
+    end
+
+    assert_equal 1, @sent_messages.size
+    assert_match(/Aucune alerte active/, @sent_messages.first[:text])
+  end
+
+  test "tapping Supprimer button triggers remove flow" do
+    Agent.create!(telegram_id: "100", name: "Approved", approved: true)
+
+    stub_telegram do
+      @controller.handle_update(build_message_update(100, "🗑 Supprimer"))
+    end
+
+    assert_equal 1, @sent_messages.size
+    assert_match(/Aucune alerte à supprimer/, @sent_messages.first[:text])
+  end
+
+  test "button tap cancels in-progress conversation" do
+    Agent.create!(telegram_id: "100", name: "Approved", approved: true)
+
+    stub_telegram do
+      # Start add flow
+      @controller.handle_update(build_message_update(100, "/ajouter"))
+      assert_match(/nom du client/, @sent_messages.last[:text])
+
+      # Tap Alertes mid-flow — should cancel conversation and list buyers
+      @controller.handle_update(build_message_update(100, "📋 Alertes"))
+      assert_match(/Aucune alerte active/, @sent_messages.last[:text])
+
+      # Sending free text should now show fallback (no active conversation)
+      @controller.handle_update(build_message_update(100, "random text"))
+      assert_match(/boutons ci-dessous/, @sent_messages.last[:text])
+    end
+  end
+
+  test "help message includes persistent reply keyboard" do
+    Agent.create!(telegram_id: "100", name: "Approved", approved: true)
+
+    stub_telegram do
+      @controller.handle_update(build_message_update(100, "/aide"))
+    end
+
+    markup = @sent_messages.first[:reply_markup]
+    assert_instance_of Telegram::Bot::Types::ReplyKeyboardMarkup, markup
+    assert markup.resize_keyboard
+    assert markup.is_persistent
+  end
+
+  test "activation message includes reply keyboard" do
+    stub_telegram do
+      @controller.handle_update(build_message_update(100, "/start #{INVITE_CODE}"))
+    end
+
+    assert_match(/Bienvenue/, @sent_messages.first[:text])
+    assert_instance_of Telegram::Bot::Types::ReplyKeyboardMarkup, @sent_messages.first[:reply_markup]
+  end
+
   private
 
   def build_message_update(chat_id, text)
